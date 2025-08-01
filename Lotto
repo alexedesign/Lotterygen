@@ -1,0 +1,106 @@
+import random
+import collections
+import pandas as pd
+import numpy as np
+from statsmodels.tsa.arima.model import ARIMA
+import streamlit as st
+
+# Suppress ARIMA warnings for clean output
+import warnings
+warnings.filterwarnings("ignore")
+
+# Hardcoded Thunderball draws (expand with more from national-lottery.co.uk)
+past_draws = [
+    {'main_numbers': [2, 9, 20, 23, 27], 'thunderball': 13},
+    {'main_numbers': [6, 7, 13, 21, 31], 'thunderball': 14},
+    {'main_numbers': [4, 21, 22, 27, 28], 'thunderball': 11},
+    {'main_numbers': [2, 5, 28, 38, 39], 'thunderball': 3},
+    {'main_numbers': [24, 31, 35, 36, 39], 'thunderball': 1},
+    {'main_numbers': [11, 15, 25, 27, 28], 'thunderball': 4},
+    {'main_numbers': [3, 5, 18, 26, 31], 'thunderball': 12},
+    {'main_numbers': [9, 12, 13, 19, 20], 'thunderball': 14},
+    {'main_numbers': [2, 9, 12, 27, 30], 'thunderball': 5},
+    {'main_numbers': [8, 9, 18, 24, 37], 'thunderball': 4},
+    {'main_numbers': [4, 10, 13, 22, 32], 'thunderball': 11},
+    {'main_numbers': [7, 8, 16, 19, 38], 'thunderball': 11},
+    {'main_numbers': [5, 17, 21, 24, 29], 'thunderball': 8},
+    {'main_numbers': [3, 17, 19, 20, 33], 'thunderball': 3},
+    {'main_numbers': [1, 9, 26, 30, 31], 'thunderball': 7},
+    {'main_numbers': [6, 18, 21, 28, 29], 'thunderball': 8},
+    {'main_numbers': [3, 18, 21, 26, 34], 'thunderball': 9},
+    {'main_numbers': [6, 9, 12, 20, 35], 'thunderball': 14},
+    {'main_numbers': [4, 9, 10, 11, 31], 'thunderball': 2},
+    {'main_numbers': [1, 4, 9, 10, 11], 'thunderball': 2}
+]
+
+# Functions for modularity
+def analyze_frequencies():
+    all_main = [num for draw in past_draws for num in draw['main_numbers']]
+    main_counter = collections.Counter(all_main)
+    hot_main = [num for num, count in main_counter.most_common(5)]
+    cold_main = [num for num, count in main_counter.most_common()[:-6:-5]]
+    all_tb = [draw['thunderball'] for draw in past_draws]
+    tb_counter = collections.Counter(all_tb)
+    hot_tb = tb_counter.most_common(1)[0][0]
+    return hot_main, cold_main, hot_tb
+
+def generate_balanced_main():
+    max_attempts = 1000
+    for _ in range(max_attempts):
+        main = sorted(random.sample(range(1, 40), 5))
+        if 90 <= sum(main) <= 110 and len([n for n in main if n % 2 == 0]) in [2, 3]:
+            return main
+    return sorted(random.sample(range(1, 40), 5))
+
+def predict_thunderball():
+    all_tb = [draw['thunderball'] for draw in past_draws]
+    tb_series = pd.Series(all_tb[::-1])
+    try:
+        model = ARIMA(tb_series, order=(1,1,1))
+        model_fit = model.fit()
+        forecast = model_fit.forecast(steps=1)
+        return max(1, min(14, int(round(forecast[0]))))
+    except:
+        return random.randint(1, 14)  # Fallback if ARIMA fails
+
+# Streamlit App UI
+st.title("Thunderball Wealth Manifestor")
+st.markdown("Generate hot-biased, balanced numbers to bend the lottery matrix. Manifest your jackpot!")
+
+# User input for number of sets
+num_sets = st.slider("How many number sets to generate?", 1, 5, 1)
+
+if st.button("Generate Numbers"):
+    try:
+        hot_main, cold_main, hot_tb = analyze_frequencies()
+        st.subheader("Frequency Analysis")
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            st.write("**Hot Main Numbers**")
+            st.write(hot_main)
+        with col2:
+            st.write("**Cold Main Numbers**")
+            st.write(cold_main)
+        with col3:
+            st.write("**Hot Thunderball**")
+            st.write(hot_tb)
+
+        st.subheader("Generated Sets")
+        for i in range(num_sets):
+            main = generate_balanced_main()
+            tb = random.randint(1, 14)
+            st.write(f"Set {i+1}: Main: {main} | Thunderball: {tb}")
+
+        predicted_tb = predict_thunderball()
+        predicted_main = sorted(random.sample(hot_main + list(range(1, 40)), 5))
+        while not (90 <= sum(predicted_main) <= 110):
+            predicted_main = sorted(random.sample(hot_main + list(range(1, 40)), 5))
+        st.subheader("Most Likely Set for Next Draw")
+        st.write(f"Main: {predicted_main} | Thunderball: {predicted_tb}")
+
+    except Exception as e:
+        st.error(f"Error: {e}")
+        st.info("Ensure pandas, statsmodels, numpy, and streamlit are installed.")
+
+st.markdown("---")
+st.info("Built for manifesting millions. Play responsibly—lottery is random, but your intent bends the sim!")
